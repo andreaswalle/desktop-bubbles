@@ -113,7 +113,9 @@ float4 ps_main(V2P i) : SV_Target {
 
     // On bright wallpapers added light is invisible, so the rim shades slightly.
     float shade = lerp(0.08, 0.32, smoothstep(0.35, 0.95, bright)) * (rim + 0.06);
-    float refract_amount = has_wallpaper * smoothstep(0.45, 0.95, r) * 0.85;
+    // The refracted copy has no icons in it, so it stays a narrow band at the
+    // rim; elsewhere the real desktop, icons included, shows through.
+    float refract_amount = has_wallpaper * smoothstep(0.78, 0.98, r) * 0.7;
 
     // Layer: refracted backdrop, then shading, then reflections (screen-like).
     float3 color = behind * refract_amount * (1 - shade);

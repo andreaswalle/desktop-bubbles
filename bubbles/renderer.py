@@ -13,6 +13,7 @@ class Renderer:
     def __init__(self, width, height, iridescence=0.55):
         self.width, self.height = width, height
         self.iridescence = iridescence
+        self.strength = 1.0
         self.device = Device()
         self._constants = (FLOAT * (4 + 8 * MAX_BUBBLES))()
         self._wallpaper = None
@@ -40,7 +41,7 @@ class Renderer:
         c[0:4] = (self.width, self.height, 1 if self._wallpaper else 0, self.iridescence)
         rects = []
         for i, b in enumerate(bubbles):
-            c[4 + i * 8:12 + i * 8] = (b.x, b.y, b.radius, simulation.opacity(b), b.seed, b.age,
+            c[4 + i * 8:12 + i * 8] = (b.x, b.y, b.radius, simulation.opacity(b) * self.strength, b.seed, b.age,
                                        2.6 - 1.0 * b.depth, 0)
             reach = b.radius * 1.04 + 4
             rect = (max(0, int(b.x - reach)), max(0, int(b.y - reach)),

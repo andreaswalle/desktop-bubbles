@@ -1,4 +1,4 @@
-"""A window that sits between the Windows wallpaper and the desktop icons.
+"""A click-through window in the desktop: above the icons, below all other windows.
 
 Our window is a child of Explorer's Progman, which ties the two input queues
 together. The owning thread must therefore keep calling pump_messages();
@@ -61,6 +61,7 @@ _declare(user32, "DispatchMessageW", LRESULT, ctypes.POINTER(w.MSG))
 WS_CHILD = 0x40000000
 WS_EX_LAYERED = 0x00080000
 WS_EX_NOPARENTNOTIFY = 0x00000004
+WS_EX_TRANSPARENT = 0x00000020  # with LAYERED: the mouse passes through
 WS_EX_NOREDIRECTIONBITMAP = 0x00200000  # no opaque backing: all content is DirectComposition
 LWA_ALPHA = 2
 SWP_NOACTIVATE = 0x0010
@@ -108,6 +109,7 @@ def _wndproc(hwnd, msg, wparam, lparam):
 class DesktopLayer:
     def __init__(self):
         self.hwnd = None
+        self.above_icons = True
         self.progman = user32.FindWindowW("Progman", None)
         if not self.progman:
             raise RuntimeError("Explorer's desktop window (Progman) was not found")
@@ -130,7 +132,8 @@ class DesktopLayer:
                 raise ctypes.WinError(error)
 
         self.hwnd = user32.CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_NOPARENTNOTIFY | WS_EX_NOREDIRECTIONBITMAP, CLASS_NAME, "Desktop Bubbles", WS_CHILD,
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOPARENTNOTIFY | WS_EX_NOREDIRECTIONBITMAP,
+            CLASS_NAME, "Desktop Bubbles", WS_CHILD,
             0, 0, self.width, self.height, self.progman, None, instance, None)
         if not self.hwnd:
             raise ctypes.WinError(ctypes.get_last_error())
@@ -156,8 +159,9 @@ class DesktopLayer:
             time.sleep(0.05)
 
     def show(self):
-        """Show directly below the icon view. Call after the first frame is ready."""
-        if not user32.SetWindowPos(self.hwnd, self._icons, 0, 0, self.width, self.height,
+        """Show in the right order. Call after the first frame is ready."""
+        after = None if self.above_icons else self._icons  # None is HWND_TOP
+        if not user32.SetWindowPos(self.hwnd, after, 0, 0, self.width, self.height,
                                    SWP_NOACTIVATE | SWP_SHOWWINDOW):
             raise ctypes.WinError(ctypes.get_last_error())
 
@@ -170,9 +174,19 @@ class DesktopLayer:
     def alive(self):
         return bool(self.hwnd and user32.IsWindow(self.hwnd))
 
+    def keep_order(self):
+        """Return to the front if Explorer raised its icon view above the bubbles."""
+        if self.above_icons and user32.GetWindow(self.progman, 5) != self.hwnd:
+            self.show()
+
     def exposed(self, x, y):
         """Whether the bare desktop is what the user sees at this point."""
         hit = user32.WindowFromPoint(w.POINT(x, y))
+        if hit and hit == self.hwnd and self.above_icons:
+            # Never block the icons: if clicks would land on us, go behind them.
+            self.above_icons = False
+            self.show()
+            print("Mouse does not pass through; moved the bubbles behind the icons", flush=True)
         return bool(hit) and user32.GetAncestor(hit, 2) == self.progman
 
     def visible(self):
